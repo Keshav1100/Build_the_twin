@@ -1,0 +1,9 @@
+{
+  "name": "Build The Twin Staff UI Import",
+  "id": "1548001260326435811",
+  "api": "1.0.0",
+  "main": "code.js",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": { "allowedDomains": ["none"] }
+}

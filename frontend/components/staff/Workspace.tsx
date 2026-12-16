@@ -1,7 +1,6 @@
 "use client";
 import { useState, useEffect } from "react";
 import {
-  Layers3,
   Files,
   ScanFace,
   History,
@@ -18,16 +17,14 @@ import {
   Landmark,
 } from "lucide-react";
 import { api, Case, Role, roles } from "@/lib/api";
+import BrandLogo from "@/components/BrandLogo";
 import Status from "../kyc/Status";
 import Detail from "../kyc/Detail";
-import Handoff from "../customer/Handoff";
-
 export default function Workspace({ area }: { area: string }) {
-  const customer = area === "customer" || area === "kyc",
-    audit = area === "audit",
+  const audit = area === "audit",
     identity = area === "identity-resolution";
   const [role, setRole] = useState<Role>(
-    customer ? "customer" : audit ? "auditor" : identity ? "checker" : "maker",
+    audit ? "auditor" : identity ? "checker" : "maker",
   );
   const [rows, setRows] = useState<Case[]>([]),
     [query, search] = useState(""),
@@ -93,50 +90,39 @@ export default function Workspace({ area }: { area: string }) {
     filter(s);
     go(0);
   }
-  const title = customer
-    ? "Your KYC applications"
-    : audit
-      ? "Audit history"
-      : identity
-        ? "Identity review"
-        : role === "manager"
-          ? "Branch workload"
-          : "Case queue";
+  const title = audit
+    ? "Audit history"
+    : identity
+      ? "Identity review"
+      : role === "manager"
+        ? "Branch workload"
+        : "Case queue";
   return (
-    <>
+    <div className="staff-shell">
       <header>
         <div className="wrap top">
           <a className="logo" href="/">
-            <Layers3 size={29} strokeWidth={2.6} />
-            MIRAI
+            <BrandLogo onNavy />
           </a>
           <span className="product">Customer & KYC</span>
           <nav>
-            {customer ? (
-              <a className="active" href="/customer">
-                Customer portal
+            {[
+              ["staff", "Case queue", Files],
+              ["identity-resolution", "Identity review", ScanFace],
+              ["audit", "Audit history", History],
+            ].map(([path, label, Icon]) => (
+              <a
+                key={String(path)}
+                className={area === path ? "active" : ""}
+                href={"/" + path}
+              >
+                <Icon size={16} />
+                {String(label)}
               </a>
-            ) : (
-              <>
-                {[
-                  ["staff", "Case queue", Files],
-                  ["identity-resolution", "Identity review", ScanFace],
-                  ["audit", "Audit history", History],
-                ].map(([path, label, Icon]) => (
-                  <a
-                    key={String(path)}
-                    className={area === path ? "active" : ""}
-                    href={"/" + path}
-                  >
-                    <Icon size={16} />
-                    {String(label)}
-                  </a>
-                ))}
-              </>
-            )}
+            ))}
           </nav>
-          <a className="switch" href={customer ? "/staff" : "/customer"}>
-            {customer ? "Staff" : "Customer"} portal <ArrowUpRight size={15} />
+          <a className="switch" href="/customer">
+            Customer portal <ArrowUpRight size={15} />
           </a>
         </div>
       </header>
@@ -145,8 +131,7 @@ export default function Workspace({ area }: { area: string }) {
           <div>
             <div className="eyebrow">
               <span className="dot" />
-              SIMULATED DATA <span> / </span> {customer ? "CUSTOMER" : "STAFF"}{" "}
-              PORTAL
+              SIMULATED DATA <span> / </span> STAFF PORTAL
             </div>
             <h1>{title}</h1>
           </div>
@@ -182,15 +167,7 @@ export default function Workspace({ area }: { area: string }) {
             <span className="role">{roles[role]}</span>
           )}
         </div>
-        {customer && (
-          <Handoff
-            onStart={(id) => {
-              refresh((x) => x + 1);
-              open(id);
-            }}
-          />
-        )}
-        {!customer && !identity && !audit && (
+        {!identity && !audit && (
           <section className="metrics">
             {metrics.map((m) => (
               <button
@@ -212,13 +189,11 @@ export default function Workspace({ area }: { area: string }) {
         <section className="panel">
           <div className="tools">
             <h2>
-              {customer
-                ? "Applications"
-                : identity
-                  ? "Possible matches"
-                  : audit
-                    ? "Case records"
-                    : "KYC cases"}{" "}
+              {identity
+                ? "Possible matches"
+                : audit
+                  ? "Case records"
+                  : "KYC cases"}{" "}
               <small>{visible.length}</small>
             </h2>
             <label className="search">
@@ -274,7 +249,7 @@ export default function Workspace({ area }: { area: string }) {
                       <th>Case ID</th>
                       <th>Application</th>
                       <th>Status</th>
-                      {!customer && role !== "manager" && <th>Risk</th>}
+                      {role !== "manager" && <th>Risk</th>}
                       <th>Received</th>
                       <th />
                     </tr>
@@ -311,7 +286,7 @@ export default function Workspace({ area }: { area: string }) {
                         <td>
                           <Status stage={c.stage} />
                         </td>
-                        {!customer && role !== "manager" && (
+                        {role !== "manager" && (
                           <td className={"risk " + c.risk}>{c.risk}</td>
                         )}
                         <td>
@@ -360,6 +335,6 @@ export default function Workspace({ area }: { area: string }) {
           />
         )}
       </main>
-    </>
+    </div>
   );
 }

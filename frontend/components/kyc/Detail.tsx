@@ -38,23 +38,18 @@ export default function Detail({
       .catch((e) => fail(e.message));
   }, [role, path]);
   const s = c?.stage || "",
-    evidence =
-      role === "customer" &&
-      ["Evidence needed", "More information"].includes(s),
     identity = role === "checker" && s === "Identity review",
     maker = role === "maker" && s === "In review",
     checker = role === "checker" && ["Checker review", "Escalated"].includes(s);
-  const choices = evidence
-    ? ["Submit evidence"]
-    : identity
-      ? ["Confirm identity"]
-      : maker
-        ? ["Submit", "Request information"]
-        : checker
-          ? s === "Escalated"
-            ? ["Return", "Reject"]
-            : ["Approve", "Return", "Reject", "Escalate"]
-          : [];
+  const choices = identity
+    ? ["Confirm identity"]
+    : maker
+      ? ["Submit", "Request information"]
+      : checker
+        ? s === "Escalated"
+          ? ["Return", "Reject"]
+          : ["Approve", "Return", "Reject", "Escalate"]
+        : [];
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.currentTarget));
@@ -63,19 +58,17 @@ export default function Detail({
     try {
       const url = identity
         ? "identity-match-cases/" + id + "/resolve"
-        : path + (evidence ? "/documents" : "/reviews");
-      const body = evidence
-        ? { label: f.label, reference: "SIM-FILE-" + id.slice(-8) }
-        : identity
-          ? { party_id: f.party_id || null, reason: f.reason }
-          : {
-              action,
-              reason: f.reason,
-              checks:
-                action === "Submit"
-                  ? Object.fromEntries(checks.map((k) => [k, f[k]]))
-                  : undefined,
-            };
+        : path + "/reviews";
+      const body = identity
+        ? { party_id: f.party_id || null, reason: f.reason }
+        : {
+            action,
+            reason: f.reason,
+            checks:
+              action === "Submit"
+                ? Object.fromEntries(checks.map((k) => [k, f[k]]))
+                : undefined,
+          };
       const result = await api<Case>(role, url, body);
       set(result);
       notice("Saved · " + result.stage);
@@ -135,91 +128,66 @@ export default function Detail({
           {!!choices.length && (
             <form onSubmit={submit}>
               <h3>
-                {evidence
-                  ? "Simulated evidence"
-                  : identity
-                    ? "Resolve match"
-                    : maker
-                      ? "Maker findings"
-                      : "Checker decision"}
+                {identity
+                  ? "Resolve match"
+                  : maker
+                    ? "Maker findings"
+                    : "Checker decision"}
               </h3>
-              {evidence ? (
+              {identity ? (
+                <Candidates rows={c.candidates} />
+              ) : (
                 <label>
-                  Document type
-                  <select name="label">
-                    <option>Identity proof</option>
-                    <option>Address proof</option>
-                    <option>Registration certificate</option>
+                  Action
+                  <select
+                    required
+                    value={action}
+                    onChange={(e) => choose(e.target.value)}
+                  >
+                    <option value="">Select action</option>
+                    {choices.map((v) => (
+                      <option key={v} value={v}>
+                        {v === "Submit" ? "Submit to checker" : v}
+                      </option>
+                    ))}
                   </select>
                 </label>
-              ) : (
-                <>
-                  {identity ? (
-                    <Candidates rows={c.candidates} />
-                  ) : (
-                    <label>
-                      Action
-                      <select
-                        required
-                        value={action}
-                        onChange={(e) => choose(e.target.value)}
-                      >
-                        <option value="">Select action</option>
-                        {choices.map((v) => (
-                          <option key={v} value={v}>
-                            {v === "Submit" ? "Submit to checker" : v}
-                          </option>
+              )}
+              {action === "Submit" && (
+                <div className="grid">
+                  {checks.map((k) => (
+                    <label key={k}>
+                      {k === "level" ? "Risk level" : k}
+                      <select name={k} required defaultValue="">
+                        <option value="">Select</option>
+                        {(k === "level"
+                          ? ["Low", "Medium", "High"]
+                          : ["Clear", "Flagged"]
+                        ).map((v) => (
+                          <option key={v}>{v}</option>
                         ))}
                       </select>
                     </label>
-                  )}
-                  {action === "Submit" && (
-                    <div className="grid">
-                      {checks.map((k) => (
-                        <label key={k}>
-                          {k === "level" ? "Risk level" : k}
-                          <select name={k} required defaultValue="">
-                            <option value="">Select</option>
-                            {(k === "level"
-                              ? ["Low", "Medium", "High"]
-                              : ["Clear", "Flagged"]
-                            ).map((v) => (
-                              <option key={v}>{v}</option>
-                            ))}
-                          </select>
-                        </label>
-                      ))}
-                    </div>
-                  )}
-                  <label>
-                    Reason
-                    <textarea
-                      name="reason"
-                      required
-                      minLength={2}
-                      maxLength={160}
-                    />
-                  </label>
-                </>
+                  ))}
+                </div>
               )}
+              <label>
+                Reason
+                <textarea
+                  name="reason"
+                  required
+                  minLength={2}
+                  maxLength={160}
+                />
+              </label>
               <button className="primary" disabled={busy}>
-                {evidence
-                  ? "Submit evidence"
-                  : identity
-                    ? "Confirm identity"
-                    : action === "Submit"
-                      ? "Submit to checker"
-                      : action
-                        ? "Confirm " + action.toLowerCase()
-                        : "Save review"}
+                {action === "Submit"
+                  ? "Submit to checker"
+                  : action
+                    ? "Confirm " + action.toLowerCase()
+                    : "Save review"}
               </button>
             </form>
-          )}
-          {role === "customer" && (
-            <p>
-              Group 2 can retrieve the current status using {c.application_id}{" "}
-              and {id}.
-            </p>
           )}
           <Timeline history={c.history} />
         </>
