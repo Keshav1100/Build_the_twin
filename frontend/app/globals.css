@@ -1,12 +1,15 @@
 :root {
-  --ink: #15243e;
-  --muted: #627189;
+  --ink: #14215c;
+  --muted: #475569;
   --line: #e0e6ee;
   --paper: white;
   --bg: #f4f7fb;
-  --accent: #225bcc;
-  --nav: #102341;
-  --mint: #65ddcc;
+  --accent: #2563eb;
+  --nav: #14215c;
+  --accent-on-navy: #7fa5ff;
+  --violet: #7c3aed;
+  --blue-tint: #eef4ff;
+  --violet-tint: #f4eeff;
   --danger: #ba3449;
   --hover: #f5f9ff;
 }
@@ -52,21 +55,21 @@ a:hover {
   color: var(--accent);
 }
 :focus-visible {
-  outline: 3px solid #62abff;
+  outline: 3px solid var(--accent);
   outline-offset: 2px;
 }
 .wrap {
   width: min(1240px, 92%);
   margin: auto;
 }
-header {
+:where(.staff-shell) header {
   background: var(--nav);
   color: white;
 }
 .top,
 .logo,
-nav,
-nav a,
+:where(.staff-shell) nav,
+:where(.staff-shell) nav a,
 .switch,
 .bar,
 .role,
@@ -76,7 +79,7 @@ nav a,
 .icon,
 .search,
 .person,
-footer,
+:where(.staff-shell) footer,
 .doc,
 .handoff,
 .eyebrow {
@@ -88,13 +91,16 @@ footer,
   height: 74px;
   gap: 22px;
 }
-.logo {
-  font-size: 21px;
-  letter-spacing: 2px;
-  font-weight: 800;
+.brand-logo {
+  display: block;
+  width: min(164px, 100%);
+  height: auto;
 }
-.logo svg {
-  color: var(--mint);
+.brand-logo-on-navy {
+  width: 140px;
+}
+.page-brand {
+  margin-bottom: 22px;
 }
 .product {
   border-left: 1px solid #ffffff42;
@@ -102,12 +108,12 @@ footer,
   color: #dde6f3;
   font-size: 14px;
 }
-nav {
+:where(.staff-shell) nav {
   height: 100%;
   margin-left: 4%;
   gap: 28px;
 }
-nav a,
+:where(.staff-shell) nav a,
 .switch {
   font-size: 14px;
   color: #bdcbe0;
@@ -115,20 +121,20 @@ nav a,
   height: 100%;
   gap: 7px;
 }
-nav a {
+:where(.staff-shell) nav a {
   border-bottom: 3px solid transparent;
   padding-top: 3px;
 }
-nav a.active {
+:where(.staff-shell) nav a.active {
   color: white;
-  border-color: var(--mint);
+  border-color: var(--accent-on-navy);
 }
-header a:hover {
+:where(.staff-shell) header a:hover {
   color: white;
 }
 .switch {
   margin-left: auto;
-  color: var(--mint);
+  color: var(--accent-on-navy);
 }
 main.wrap {
   padding: 38px 0 60px;
@@ -147,7 +153,7 @@ main.wrap {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #16a48d;
+  background: var(--violet);
 }
 .eyebrow span:nth-child(2) {
   color: #b0bdca;
@@ -251,12 +257,12 @@ h3 {
   line-height: 1;
 }
 .blue {
-  color: #245cc5;
+  color: var(--accent);
   background: #eaf1ff;
 }
 .purple {
-  color: #7146b6;
-  background: #f1ecff;
+  color: var(--violet);
+  background: var(--violet-tint);
 }
 .red {
   color: var(--danger);
@@ -292,7 +298,7 @@ small {
 .search,
 .filter,
 .icon,
-footer button {
+:where(.staff-shell) footer button {
   border: 1px solid #d8e0ec;
   border-radius: 8px;
   color: var(--muted);
@@ -400,15 +406,15 @@ em {
 .High:before {
   background: var(--danger);
 }
-footer {
+:where(.staff-shell) footer {
   padding: 15px 22px;
   font-size: 13px;
   color: var(--muted);
 }
-footer span {
+:where(.staff-shell) footer span {
   margin-right: auto;
 }
-footer button {
+:where(.staff-shell) footer button {
   height: 32px;
 }
 .empty {
@@ -439,7 +445,7 @@ dialog p {
 }
 dl,
 article,
-form {
+dialog form {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
@@ -516,7 +522,7 @@ article p {
   .product {
     display: none;
   }
-  nav {
+  :where(.staff-shell) nav {
     margin: 0;
     gap: 15px;
   }
@@ -538,18 +544,18 @@ article p {
     gap: 12px;
     padding-top: 16px;
   }
-  nav {
+  :where(.staff-shell) nav {
     order: 3;
     width: 100%;
     height: 42px;
     overflow: auto;
     justify-content: space-between;
   }
-  nav a,
+  :where(.staff-shell) nav a,
   .switch {
     font-size: 12px;
   }
-  nav svg,
+  :where(.staff-shell) nav svg,
   .role .avatar {
     display: none;
   }
@@ -605,7 +611,7 @@ article p {
   .bar {
     flex-wrap: wrap;
   }
-  footer {
+  :where(.staff-shell) footer {
     padding: 12px;
     font-size: 12px;
   }
@@ -616,7 +622,7 @@ article p {
   .person {
     font-size: 13px;
   }
-  nav {
+  :where(.staff-shell) nav {
     gap: 8px;
   }
 }

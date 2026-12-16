@@ -2,13 +2,20 @@ import { test, expect } from "@playwright/test";
 test("Customer handoff through maker and checker to audit", async ({
   page,
 }) => {
-  await page.goto("/customer");
+  await page.goto("/demo-handoff");
   await page.getByText("Continue to KYC").click();
   const dialog = page.getByRole("dialog");
-  await expect(dialog.getByText("Evidence needed")).toBeVisible();
-  const name = await dialog.getByRole("heading").first().innerText();
-  await dialog.getByText("Submit evidence").click();
-  await expect(dialog.getByText("Saved · In review")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Verify your identity" }),
+  ).toBeVisible();
+  await expect(page.locator("header,footer,nav,table,dialog")).toHaveCount(0);
+  const url = page.url();
+  const name = await page.locator("aside strong").innerText();
+  await page.getByLabel("Identity proof").check();
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(page.getByText("Your document is under review")).toBeVisible();
+  await page.reload();
+  await expect(page.getByText("Your document is under review")).toBeVisible();
   async function find() {
     await page.getByLabel("Search cases").fill(name);
     await page.getByRole("button", { name: new RegExp(name) }).click();
@@ -40,9 +47,10 @@ test("Customer handoff through maker and checker to audit", async ({
   await find();
   await expect(dialog.getByText("Independent review passed")).toBeVisible();
   await expect(dialog.getByRole("button")).toHaveCount(1);
-  await page.goto("/customer");
-  await find();
-  await expect(dialog.getByText("Approved")).toBeVisible();
+  await page.goto(url);
+  await expect(
+    page.getByRole("heading", { name: "Verification complete" }),
+  ).toBeVisible();
 });
 test("Branch view omits evidence and stays within mobile width", async ({
   page,
@@ -56,4 +64,25 @@ test("Branch view omits evidence and stays within mobile width", async ({
   expect(
     await page.evaluate(() => document.body.scrollWidth),
   ).toBeLessThanOrEqual(390);
+});
+test("Missing or malformed handoffs do not load a queue", async ({ page }) => {
+  for (const url of ["/kyc", "/customer?case_id=invalid"]) {
+    await page.goto(url);
+    await expect(page.getByText(/Return to account opening/)).toBeVisible();
+    await expect(page.locator("table,nav,header,footer")).toHaveCount(0);
+  }
+});
+test("Mobile KYC shows one document step", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/demo-handoff");
+  await page.getByText("Continue to KYC").click();
+  await expect(
+    page.getByText("Verify your identity", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Submit for review" }),
+  ).toBeDisabled();
+  expect(
+    await page.evaluate(() => document.body.scrollWidth),
+  ).toBeLessThanOrEqual(375);
 });

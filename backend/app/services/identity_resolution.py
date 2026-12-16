@@ -4,6 +4,7 @@ from sqlalchemy import func, or_, select
 from app.models.customer_master import Identifier, Party
 from app.models.enums import Stage
 from app.models.identity_resolution import Candidate, Link, Match
+from app.models.kyc import Document
 
 from .customer_master import create
 from .staff import allow, find, record
@@ -67,6 +68,7 @@ def resolve(db, a, id, data):
         p = create(db, c, m.token)
     c.party_id = m.resolved_id = p.id
     db.add(Link(match_id=m.id, party_id=p.id, actor=a.id, reason=data.reason))
-    c.stage = Stage.evidence
+    has_evidence = db.scalar(select(Document.id).where(Document.case_id == c.id).limit(1))
+    c.stage = Stage.maker if has_evidence else Stage.evidence
     record(db, c, a, "Identity linked", data.reason)
     return c

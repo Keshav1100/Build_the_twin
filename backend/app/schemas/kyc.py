@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -15,9 +15,17 @@ class Handoff(Input):
     identifier: str = Field(pattern=r"^SIM-[A-Z0-9-]{3,40}$")
 
 
+Reference = Annotated[str, Field(pattern=r"^SIM-[A-Z0-9-]{3,48}$")]
+
+
+class EvidencePair(Input):
+    identity_reference: Reference
+    address_reference: Reference
+
+
 class Evidence(Input):
     label: Literal["Identity proof", "Address proof", "Registration certificate"]
-    reference: str = Field(pattern=r"^SIM-[A-Z0-9-]{3,48}$")
+    reference: Reference
 
 
 Result = Literal["Clear", "Flagged"]
@@ -56,3 +64,5 @@ class CaseView(Input):
     history: list[dict[str, str | datetime]] | None = None
     candidates: list[dict[str, str]] | None = None
     checks: dict[str, str] | None = None
+    account_status: str | None = None
+    account_reference: str | None = None

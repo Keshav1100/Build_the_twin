@@ -8,6 +8,8 @@ from app.models.enums import Stage
 from app.models.identity_resolution import Candidate, Link, Match
 from app.models.kyc import Case, Decision, Document, Review, Risk, Screening, Verification
 
+from app.models.onboarding import Opening
+
 from .customer_master import create
 from .identity_resolution import match
 from .staff import allow, find, record, scope
@@ -56,6 +58,25 @@ def evidence(db, a, id, data) -> Case:
     c.request = None
     record(db, c, a, "Evidence submitted", data.label)
     return c
+
+
+def opening_evidence(db, a, id, data, *, business=False) -> None:
+    allow(a, "customer")
+    c = find(db, a, id, True)
+    documents = {
+        ("Registration certificate" if business else "Identity proof", data.identity_reference),
+        ("Address proof", data.address_reference),
+    }
+    existing = {(doc.label, doc.reference) for doc in events(db, c, Document)}
+    if documents <= existing:
+        return
+    if existing or c.stage not in (Stage.evidence, Stage.identity):
+        raise HTTPException(409, "The initial evidence cannot be replaced")
+    for label, reference in sorted(documents):
+        db.add(Document(case_id=id, actor=a.id, label=label, reference=reference, status="Received"))
+    if c.stage == Stage.evidence:
+        c.stage = Stage.maker
+    record(db, c, a, "Evidence submitted", " and ".join(sorted(label for label, _ in documents)))
 
 
 def events(db, c, model):
@@ -117,6 +138,9 @@ def act(db, a, id, data) -> Case:
         c.stage = Stage.approved if data.action == "Approve" else Stage.rejected
         db.add(Decision(**meta, maker=c.maker, outcome=c.stage.value, reason=data.reason))
         if c.stage == Stage.approved:
+            opening = db.scalar(select(Opening).where(Opening.case_id == c.id))
+            if opening:
+                opening.account_reference = "SIM-ACCT-" + opening.id.replace("-", "").upper()
             db.execute(
                 update(Identifier)
                 .where(
@@ -127,6 +151,14 @@ def act(db, a, id, data) -> Case:
             )
     record(db, c, a, data.action, data.reason)
     return c
+
+
+def opening_status(opening, case):
+    if opening.account_reference:
+        return "Opened (simulation)"
+    if case is None:
+        return "Details required"
+    return "Not opened" if case.stage == Stage.rejected else "Pending KYC"
 
 
 def view(db, a, c, detail=True) -> dict:
@@ -171,6 +203,11 @@ def view(db, a, c, detail=True) -> dict:
                             if k not in ("id", "actor", "case_id", "created_at", "updated_at")
                         }
                     )
+    if a.role == "customer" and detail:
+        opening = db.scalar(select(Opening).where(Opening.case_id == c.id))
+        if opening:
+            out["account_status"] = opening_status(opening, c)
+            out["account_reference"] = opening.account_reference
     if detail:
         out["documents"] = [
             {"label": d.label, "status": d.status, "reference": "••••" + d.reference[-3:]}

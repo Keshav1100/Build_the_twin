@@ -12,6 +12,8 @@ export type Case = {
   kind: string;
   stage: string;
   request?: string;
+  account_status?: string;
+  account_reference?: string | null;
   party_id?: string;
   application_id: string;
   created: string;

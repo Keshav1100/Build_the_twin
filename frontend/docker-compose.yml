@@ -14,6 +14,7 @@ services:
   e2e:
     build: {context: ., target: browser}
     profiles: [test]
+    volumes: ["./tests:/app/tests:ro", "./playwright.config.ts:/app/playwright.config.ts:ro"]
     network_mode: service:web
     environment: {BASE_URL: "http://localhost:3000"}
     depends_on:
