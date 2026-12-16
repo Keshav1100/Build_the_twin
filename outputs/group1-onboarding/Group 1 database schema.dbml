@@ -1,0 +1,313 @@
+// PostgreSQL business tables, Alembic 0003.
+// account_opening.details stores both address objects and the correspondence choice.
+
+Enum customer_kyc.stage {
+  evidence
+  identity
+  maker
+  info
+  checker
+  escalated
+  approved
+  rejected
+}
+
+Table customer_kyc.account_opening {
+  id varchar [pk, not null]
+  user_id varchar [not null]
+  case_id varchar
+  details jsonb
+  account_reference varchar [unique]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    case_id [unique, name: 'ix_customer_kyc_account_opening_case_id']
+    user_id [name: 'ix_customer_kyc_account_opening_user_id']
+  }
+
+  Note: '''details (JSONB): address, communication_address and communication_same_as_primary record the two application addresses and whether the first is reused. aadhaar_last4 and pan_last4 are the only saved portions of the submitted identifiers. opening_communication_address: Primary and communication addresses must match in copy mode. Older snapshots may lack both communication keys.; opening_details_and_case: (case_id IS NULL) = (details IS NULL); opening_has_case: account_reference IS NULL OR case_id IS NOT NULL'''
+}
+
+Table customer_kyc.party {
+  name varchar [not null]
+  kind varchar [not null]
+  source varchar [not null]
+  canonical_id varchar
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    canonical_id [name: 'ix_customer_kyc_party_canonical_id']
+    name [name: 'ix_customer_kyc_party_name']
+  }
+
+  Note: '''party_kind_check: kind::text = ANY (ARRAY['Individual'::character varying, 'Organisation'::character varying]::text[])'''
+}
+
+Table customer_kyc.identity_match_case {
+  application_id varchar [not null, unique]
+  outcome varchar [not null]
+  resolved_id varchar
+  token varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    resolved_id [name: 'ix_customer_kyc_identity_match_case_resolved_id']
+  }
+}
+
+Table customer_kyc.individual_profile {
+  party_id varchar [not null]
+  occupation varchar
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    party_id [unique, name: 'ix_customer_kyc_individual_profile_party_id']
+  }
+}
+
+Table customer_kyc.organisation_profile {
+  party_id varchar [not null]
+  entity_type varchar
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    party_id [unique, name: 'ix_customer_kyc_organisation_profile_party_id']
+  }
+}
+
+Table customer_kyc.party_address {
+  party_id varchar [not null]
+  value varchar [not null]
+  source varchar [not null]
+  verified boolean [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    party_id [name: 'ix_customer_kyc_party_address_party_id']
+  }
+}
+
+Table customer_kyc.party_contact {
+  party_id varchar [not null]
+  value varchar [not null]
+  source varchar [not null]
+  verified boolean [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    party_id [name: 'ix_customer_kyc_party_contact_party_id']
+  }
+}
+
+Table customer_kyc.party_identifier {
+  party_id varchar [not null]
+  value varchar [not null, unique]
+  source varchar [not null]
+  verified boolean [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    party_id [name: 'ix_customer_kyc_party_identifier_party_id']
+  }
+}
+
+Table customer_kyc.party_relationship {
+  person_id varchar [not null]
+  organisation_id varchar [not null]
+  role varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    organisation_id [name: 'ix_customer_kyc_party_relationship_organisation_id']
+    person_id [name: 'ix_customer_kyc_party_relationship_person_id']
+  }
+
+  Note: '''party_relationship_check: person_id::text <> organisation_id::text'''
+}
+
+Table customer_kyc.identity_match_candidate {
+  match_id varchar [not null]
+  party_id varchar [not null]
+  reason varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    match_id [name: 'ix_customer_kyc_identity_match_candidate_match_id']
+    party_id [name: 'ix_customer_kyc_identity_match_candidate_party_id']
+  }
+}
+
+Table customer_kyc.kyc_case {
+  application_id varchar [not null, unique]
+  user_id varchar [not null]
+  party_id varchar
+  match_id varchar [not null]
+  name varchar [not null]
+  kind varchar [not null]
+  branch varchar [not null]
+  maker varchar [not null]
+  stage customer_kyc.stage [not null]
+  request varchar
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    branch [name: 'ix_customer_kyc_kyc_case_branch']
+    match_id [unique, name: 'ix_customer_kyc_kyc_case_match_id']
+    party_id [name: 'ix_customer_kyc_kyc_case_party_id']
+    stage [name: 'ix_customer_kyc_kyc_case_stage']
+    user_id [name: 'ix_customer_kyc_kyc_case_user_id']
+  }
+}
+
+Table customer_kyc.party_link_merge_history {
+  match_id varchar [not null]
+  party_id varchar [not null]
+  previous_id varchar
+  actor varchar [not null]
+  reason varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    match_id [name: 'ix_customer_kyc_party_link_merge_history_match_id']
+    party_id [name: 'ix_customer_kyc_party_link_merge_history_party_id']
+    previous_id [name: 'ix_customer_kyc_party_link_merge_history_previous_id']
+  }
+}
+
+Table customer_kyc.kyc_decision {
+  maker varchar [not null]
+  outcome varchar [not null]
+  reason varchar [not null]
+  case_id varchar [not null]
+  actor varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    case_id [name: 'ix_customer_kyc_kyc_decision_case_id']
+  }
+
+  Note: '''kyc_decision_check: actor::text <> maker::text; kyc_decision_outcome_check: outcome::text = ANY (ARRAY['Approved'::character varying, 'Rejected'::character varying]::text[])'''
+}
+
+Table customer_kyc.kyc_document {
+  label varchar [not null]
+  reference varchar [not null]
+  status varchar [not null]
+  case_id varchar [not null]
+  actor varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    case_id [name: 'ix_customer_kyc_kyc_document_case_id']
+  }
+}
+
+Table customer_kyc.kyc_review_task {
+  action varchar [not null]
+  reason varchar [not null]
+  stage customer_kyc.stage [not null]
+  case_id varchar [not null]
+  actor varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    case_id [name: 'ix_customer_kyc_kyc_review_task_case_id']
+  }
+}
+
+Table customer_kyc.risk_assessment {
+  level varchar [not null]
+  diligence varchar [not null]
+  case_id varchar [not null]
+  actor varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    case_id [name: 'ix_customer_kyc_risk_assessment_case_id']
+  }
+}
+
+Table customer_kyc.screening_result {
+  aml varchar [not null]
+  pep varchar [not null]
+  sanctions varchar [not null]
+  case_id varchar [not null]
+  actor varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    case_id [name: 'ix_customer_kyc_screening_result_case_id']
+  }
+}
+
+Table customer_kyc.verification_check {
+  identity varchar [not null]
+  liveness varchar [not null]
+  authenticity varchar [not null]
+  case_id varchar [not null]
+  actor varchar [not null]
+  id varchar [pk, not null]
+  created_at timestamptz [not null, default: `now()`]
+  updated_at timestamptz [not null, default: `now()`]
+
+  indexes {
+    case_id [name: 'ix_customer_kyc_verification_check_case_id']
+  }
+}
+
+Ref: customer_kyc.kyc_case.id - customer_kyc.account_opening.case_id [delete: restrict]
+Ref: customer_kyc.party.canonical_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.identity_match_case.resolved_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.party.id - customer_kyc.individual_profile.party_id [delete: restrict]
+Ref: customer_kyc.party.id - customer_kyc.organisation_profile.party_id [delete: restrict]
+Ref: customer_kyc.party_address.party_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.party_contact.party_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.party_identifier.party_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.party_relationship.organisation_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.party_relationship.person_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.identity_match_candidate.match_id > customer_kyc.identity_match_case.id [delete: restrict]
+Ref: customer_kyc.identity_match_candidate.party_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.identity_match_case.id - customer_kyc.kyc_case.match_id [delete: restrict]
+Ref: customer_kyc.kyc_case.party_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.party_link_merge_history.match_id > customer_kyc.identity_match_case.id [delete: restrict]
+Ref: customer_kyc.party_link_merge_history.party_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.party_link_merge_history.previous_id > customer_kyc.party.id [delete: restrict]
+Ref: customer_kyc.kyc_decision.case_id > customer_kyc.kyc_case.id [delete: restrict]
+Ref: customer_kyc.kyc_document.case_id > customer_kyc.kyc_case.id [delete: restrict]
+Ref: customer_kyc.kyc_review_task.case_id > customer_kyc.kyc_case.id [delete: restrict]
+Ref: customer_kyc.risk_assessment.case_id > customer_kyc.kyc_case.id [delete: restrict]
+Ref: customer_kyc.screening_result.case_id > customer_kyc.kyc_case.id [delete: restrict]
+Ref: customer_kyc.verification_check.case_id > customer_kyc.kyc_case.id [delete: restrict]
