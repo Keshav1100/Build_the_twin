@@ -1,0 +1,41 @@
+name: mirai-g1-backend
+x-db: &db
+  image: postgres:19-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+  environment:
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env}
+  healthcheck:
+    test: ["CMD", "pg_isready", "-U", "postgres"]
+    interval: 2s
+    retries: 30
+services:
+  db:
+    <<: *db
+    volumes: ["data:/var/lib/postgresql"]
+  api:
+    build: .
+    image: mirai-g1-api
+    env_file: .env
+    ports: ["127.0.0.1:8101:8000"]
+    volumes:
+      - type: bind
+        source: ./demo-fixtures
+        target: /app/demo-fixtures
+        read_only: true
+        bind: {create_host_path: false}
+    depends_on:
+      db: {condition: service_healthy}
+  test-db:
+    <<: *db
+    profiles: [test]
+    tmpfs: [/var/lib/postgresql]
+  tests:
+    build: .
+    image: mirai-g1-api
+    profiles: [test]
+    env_file: .env
+    environment: {DB_HOST: test-db, DEMO_MODE: "true"}
+    depends_on:
+      test-db: {condition: service_healthy}
+    command: sh -ec "alembic upgrade head && pytest -q"
+volumes:
+  data:
