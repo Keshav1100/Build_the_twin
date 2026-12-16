@@ -1,6 +1,6 @@
 # Build The Twin · Group 1 setup
 
-Use the private repository at `github.com/Keshav1100/Build_the_twin`. An invitation or existing repository access is required. The project contains a Next.js frontend and a FastAPI/PostgreSQL backend. Use Docker Desktop to run both.
+Use the repository at `github.com/Keshav1100/Build_the_twin`. It is currently public, so teammates can clone it using HTTPS. Push access requires a collaborator invitation. The project contains a Next.js frontend and a FastAPI/PostgreSQL backend. Use Docker Desktop to run both.
 
 ## Get the code
 
