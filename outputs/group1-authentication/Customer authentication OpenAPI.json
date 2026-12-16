@@ -1,0 +1,1278 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Group 1 Customer Authentication - Proposed Contract",
+    "version": "0.1.0-design",
+    "description": "Design only. These routes are not implemented by the current KYC API. Employee integration is undecided. Group 8 owns sessions and roles."
+  },
+  "servers": [
+    {
+      "url": "https://group1.internal/auth/v1",
+      "description": "Proposed private service origin, configure per environment"
+    }
+  ],
+  "security": [
+    {
+      "platformMTLS": []
+    }
+  ],
+  "paths": {
+    "/customers/password/verify": {
+      "post": {
+        "operationId": "A_customer_password_check",
+        "summary": "Customer password check",
+        "description": "Verify Argon2id hash, active status and throttles. Wrong, locked and disabled accounts return the same external AUTHENTICATION_FAILED answer. Record the specific cause in the restricted audit.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "customer_id",
+                  "password",
+                  "captcha_proof"
+                ],
+                "properties": {
+                  "customer_id": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "password": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "captcha_proof": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 1
+                  }
+                }
+              },
+              "example": {
+                "customer_id": "CUS-7D18F4A0362B",
+                "password": "<customer password>",
+                "captcha_proof": "<platform-signed proof>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDetails"
+                },
+                "example": {
+                  "user_id": "91000000-0000-4000-8000-000000030012",
+                  "party_id": null,
+                  "employee_id": null,
+                  "subject_type": "CUSTOMER",
+                  "customer_type": "INDIVIDUAL",
+                  "employee_type": null,
+                  "auth_session_ref": "91000000-0000-4000-8000-000000030030",
+                  "authenticated_at": "2026-12-16T10:00:00Z",
+                  "auth_method": "PASSWORD",
+                  "full_name": "Asha Example",
+                  "kyc_verified": false,
+                  "customer_id": "CUS-7D18F4A0362B"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/otp/request": {
+      "post": {
+        "operationId": "B_send_mobile_sign-in_code",
+        "summary": "Send mobile sign-in code",
+        "description": "Return the same shape for an unknown or disabled mobile, using a dummy challenge. Deliver only to an active verified mobile. Never reveal whether a phone exists.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "mobile",
+                  "captcha_proof"
+                ],
+                "properties": {
+                  "mobile": {
+                    "type": "string",
+                    "pattern": "^\\+91[6-9][0-9]{9}$"
+                  },
+                  "captcha_proof": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 1
+                  }
+                }
+              },
+              "example": {
+                "mobile": "+919000003210",
+                "captcha_proof": "<platform-signed proof>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "challenge_id",
+                    "masked_mobile",
+                    "expires_in_seconds",
+                    "resend_after_seconds"
+                  ],
+                  "properties": {
+                    "challenge_id": {
+                      "type": "string"
+                    },
+                    "masked_mobile": {
+                      "type": "string"
+                    },
+                    "expires_in_seconds": {
+                      "type": "integer"
+                    },
+                    "resend_after_seconds": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "challenge_id": "91000000-0000-4000-8000-000000030020",
+                  "masked_mobile": "+91 ******3210",
+                  "expires_in_seconds": 300,
+                  "resend_after_seconds": 30
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/otp/verify": {
+      "post": {
+        "operationId": "C_verify_mobile_sign-in_code",
+        "summary": "Verify mobile sign-in code",
+        "description": "Lock the challenge, check purpose LOGIN and account status, compare the keyed digest, consume once and record an authentication result. Failed attempt increments must commit even when the HTTP response is an error.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge_id",
+                  "otp"
+                ],
+                "properties": {
+                  "challenge_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "format": "uuid"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "pattern": "^[0-9]{6}$"
+                  }
+                }
+              },
+              "example": {
+                "challenge_id": "91000000-0000-4000-8000-000000030020",
+                "otp": "482719"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDetails"
+                },
+                "example": {
+                  "user_id": "91000000-0000-4000-8000-000000030012",
+                  "party_id": null,
+                  "employee_id": null,
+                  "subject_type": "CUSTOMER",
+                  "customer_type": "INDIVIDUAL",
+                  "employee_type": null,
+                  "auth_session_ref": "91000000-0000-4000-8000-000000030030",
+                  "authenticated_at": "2026-12-16T10:00:00Z",
+                  "auth_method": "MOBILE_OTP",
+                  "full_name": "Asha Example",
+                  "kyc_verified": false,
+                  "customer_id": "CUS-7D18F4A0362B"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/employees/password/verify": {
+      "post": {
+        "operationId": "D_employee_sign-in_boundary",
+        "summary": "Employee sign-in boundary",
+        "description": "Reserved contract only. Employee credential source, shared schema owner, employee types and permissions remain undecided. Fail closed. No employee registration endpoint.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "work_email",
+                  "password",
+                  "captcha_proof"
+                ],
+                "properties": {
+                  "work_email": {
+                    "type": "string"
+                  },
+                  "password": {
+                    "type": "string",
+                    "writeOnly": true
+                  },
+                  "captcha_proof": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 1
+                  }
+                }
+              },
+              "example": {
+                "work_email": "staff@example.com",
+                "password": "<employee password>",
+                "captcha_proof": "<platform-signed proof>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "501": {
+            "description": "Employee boundary pending",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "code",
+                        "message",
+                        "request_id"
+                      ],
+                      "properties": {
+                        "code": {
+                          "type": "string"
+                        },
+                        "message": {
+                          "type": "string"
+                        },
+                        "request_id": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  }
+                },
+                "example": {
+                  "error": {
+                    "code": "EMPLOYEE_AUTH_UNDECIDED",
+                    "message": "Employee authentication integration is not configured.",
+                    "request_id": "req-001"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/signup": {
+      "post": {
+        "operationId": "E_begin_customer_sign-up",
+        "summary": "Begin customer sign-up",
+        "description": "Create a PENDING_MOBILE login and consent evidence, reserve unique contacts, queue an OTP and commit together. No party or bank account is created. Existing active mobile/email returns an indistinguishable dummy challenge. A repeated identical idempotency key returns the same answer.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "full_name",
+                  "mobile",
+                  "email",
+                  "consent",
+                  "captcha_proof"
+                ],
+                "properties": {
+                  "full_name": {
+                    "type": "string"
+                  },
+                  "mobile": {
+                    "type": "string",
+                    "pattern": "^\\+91[6-9][0-9]{9}$"
+                  },
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "consent": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "accepted",
+                      "terms_version",
+                      "privacy_version",
+                      "accepted_at"
+                    ],
+                    "properties": {
+                      "accepted": {
+                        "type": "boolean",
+                        "const": true
+                      },
+                      "terms_version": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "privacy_version": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "accepted_at": {
+                        "type": "string",
+                        "format": "date-time"
+                      }
+                    }
+                  },
+                  "captcha_proof": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 1
+                  }
+                }
+              },
+              "example": {
+                "full_name": "Asha Example",
+                "mobile": "+919000003210",
+                "email": "asha@example.com",
+                "consent": {
+                  "accepted": true,
+                  "terms_version": "v1",
+                  "privacy_version": "v1",
+                  "accepted_at": "2026-12-16T10:00:00Z"
+                },
+                "captcha_proof": "<platform-signed proof>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "challenge_id",
+                    "masked_mobile",
+                    "expires_in_seconds",
+                    "resend_after_seconds"
+                  ],
+                  "properties": {
+                    "challenge_id": {
+                      "type": "string"
+                    },
+                    "masked_mobile": {
+                      "type": "string"
+                    },
+                    "expires_in_seconds": {
+                      "type": "integer"
+                    },
+                    "resend_after_seconds": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "challenge_id": "91000000-0000-4000-8000-000000030020",
+                  "masked_mobile": "+91 ******3210",
+                  "expires_in_seconds": 300,
+                  "resend_after_seconds": 30
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/signup/verify": {
+      "post": {
+        "operationId": "F_confirm_mobile_at_sign-up",
+        "summary": "Confirm mobile at sign-up",
+        "description": "Challenge purpose must be SIGNUP. Atomically activate the customer, confirm mobile verification, consume the code and record the auth result. The Platform may start its session and show Welcome. Password remains unset.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge_id",
+                  "otp"
+                ],
+                "properties": {
+                  "challenge_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "format": "uuid"
+                  },
+                  "otp": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "pattern": "^[0-9]{6}$"
+                  }
+                }
+              },
+              "example": {
+                "challenge_id": "91000000-0000-4000-8000-000000030020",
+                "otp": "482719"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoginDetails"
+                },
+                "example": {
+                  "user_id": "91000000-0000-4000-8000-000000030012",
+                  "party_id": null,
+                  "employee_id": null,
+                  "subject_type": "CUSTOMER",
+                  "customer_type": "INDIVIDUAL",
+                  "employee_type": null,
+                  "auth_session_ref": "91000000-0000-4000-8000-000000030030",
+                  "authenticated_at": "2026-12-16T10:00:00Z",
+                  "auth_method": "MOBILE_OTP",
+                  "full_name": "Asha Example",
+                  "kyc_verified": false,
+                  "customer_id": "CUS-7D18F4A0362B"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/password-reset/request": {
+      "post": {
+        "operationId": "G_send_reset_or_first-password_link",
+        "summary": "Send reset or first-password link",
+        "description": "Same response for every valid email. For an active customer, queue a 15-minute single-use reset link to the registered email. A new mobile-verified customer uses this same flow to set their first password. Email delivery provider and approved link origin must be configured.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "email",
+                  "captcha_proof"
+                ],
+                "properties": {
+                  "email": {
+                    "type": "string",
+                    "format": "email",
+                    "maxLength": 254
+                  },
+                  "captcha_proof": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 1
+                  }
+                }
+              },
+              "example": {
+                "email": "asha@example.com",
+                "captcha_proof": "<platform-signed proof>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "message"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "ACCEPTED",
+                  "message": "If the details are eligible, instructions will be sent."
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/otp/resend": {
+      "post": {
+        "operationId": "H_resend_sign-up_or_sign-in_code",
+        "summary": "Resend sign-up or sign-in code",
+        "description": "Require 30 seconds and enforce the destination budget. Rotate to a new challenge and invalidate the old code in the same transaction. Carry forward the chain attempt budget so resend cannot reset guessing limits.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "challenge_id"
+                ],
+                "properties": {
+                  "challenge_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "format": "uuid"
+                  }
+                }
+              },
+              "example": {
+                "challenge_id": "91000000-0000-4000-8000-000000030020"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "challenge_id",
+                    "masked_mobile",
+                    "expires_in_seconds",
+                    "resend_after_seconds"
+                  ],
+                  "properties": {
+                    "challenge_id": {
+                      "type": "string"
+                    },
+                    "masked_mobile": {
+                      "type": "string"
+                    },
+                    "expires_in_seconds": {
+                      "type": "integer"
+                    },
+                    "resend_after_seconds": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "example": {
+                  "challenge_id": "91000000-0000-4000-8000-000000030021",
+                  "masked_mobile": "+91 ******3210",
+                  "expires_in_seconds": 300,
+                  "resend_after_seconds": 30
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/customers/password-reset/confirm": {
+      "post": {
+        "operationId": "I_set_or_reset_password",
+        "summary": "Set or reset password",
+        "description": "Hash the new password, consume the reset token, invalidate outstanding login/reset challenges, advance credential_version and queue a Platform revocation event in one transaction. Platform starts no session from this endpoint.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reset_token",
+                  "new_password"
+                ],
+                "properties": {
+                  "reset_token": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 1
+                  },
+                  "new_password": {
+                    "type": "string",
+                    "writeOnly": true,
+                    "minLength": 15,
+                    "maxLength": 128
+                  }
+                }
+              },
+              "example": {
+                "reset_token": "<opaque URL token>",
+                "new_password": "<customer new password>"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "status",
+                    "sign_in_required"
+                  ],
+                  "properties": {
+                    "status": {
+                      "type": "string"
+                    },
+                    "sign_in_required": {
+                      "type": "boolean"
+                    }
+                  }
+                },
+                "example": {
+                  "status": "PASSWORD_UPDATED",
+                  "sign_in_required": true
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/customers/{user_id}/disable": {
+      "post": {
+        "operationId": "J_disable_a_customer",
+        "summary": "Disable a customer",
+        "description": "Separate bank-operations service permission required. Atomically disable the login, invalidate pending challenges and queue USER_DISABLED to the Platform. The general Platform UI client cannot call this endpoint.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Required for mutation and credential verification. Bound to service identity, route and request digest. Same key retries reuse a result for 24 hours, then return 409 KEY_EXPIRED. Password reset/OTP TTL and account status are always rechecked before releasing a cached success."
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "reason"
+                ],
+                "properties": {
+                  "reason": {
+                    "type": "string"
+                  }
+                }
+              },
+              "example": {
+                "reason": "SECURITY_EVENT"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Proposed success response",
+            "headers": {
+              "Cache-Control": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "no-store"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "user_id",
+                    "status",
+                    "revocation_delivery"
+                  ],
+                  "properties": {
+                    "user_id": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string"
+                    },
+                    "revocation_delivery": {
+                      "type": "string"
+                    }
+                  }
+                },
+                "example": {
+                  "user_id": "91000000-0000-4000-8000-000000030012",
+                  "status": "DISABLED",
+                  "revocation_delivery": "QUEUED"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Structured error; Retry-After for 429. Specific customer status is restricted to the internal audit.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "platformMTLS": {
+        "type": "mutualTLS",
+        "description": "Registered service identity and operation scopes required. Never call directly from the browser."
+      }
+    },
+    "schemas": {
+      "LoginDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "user_id",
+          "party_id",
+          "employee_id",
+          "subject_type",
+          "customer_type",
+          "employee_type",
+          "auth_session_ref",
+          "authenticated_at",
+          "auth_method",
+          "full_name",
+          "kyc_verified",
+          "customer_id"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "party_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "employee_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject_type": {
+            "type": "string",
+            "enum": [
+              "CUSTOMER",
+              "EMPLOYEE"
+            ]
+          },
+          "customer_type": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "INDIVIDUAL",
+              "BUSINESS",
+              null
+            ]
+          },
+          "employee_type": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "auth_session_ref": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "authenticated_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "auth_method": {
+            "type": "string",
+            "enum": [
+              "PASSWORD",
+              "MOBILE_OTP"
+            ]
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "kyc_verified": {
+            "type": "boolean"
+          },
+          "customer_id": {
+            "type": "string"
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message",
+              "request_id"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "message": {
+                "type": "string"
+              },
+              "request_id": {
+                "type": "string"
+              },
+              "retry_after_seconds": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "sessionRevocation": {
+      "post": {
+        "summary": "Group 1 sends to Group 8 session-revocations",
+        "description": "POST /platform/v1/integrations/group1/session-revocations. Mutual TLS, event_id as Idempotency-Key. At-least-once delivery with retry until acknowledged. Platform de-duplicates event_id.",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "event_id",
+                  "user_id",
+                  "auth_session_ref",
+                  "reason",
+                  "occurred_at"
+                ],
+                "properties": {
+                  "event_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "user_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "auth_session_ref": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "enum": [
+                      "PASSWORD_CHANGED",
+                      "USER_DISABLED",
+                      "SECURITY_EVENT"
+                    ]
+                  },
+                  "occurred_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          },
+          "responses": {
+            "200": {
+              "description": "Applied or already applied"
+            },
+            "202": {
+              "description": "Durably accepted by Platform"
+            }
+          }
+        }
+      }
+    }
+  }
+}

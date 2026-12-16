@@ -1,0 +1,108 @@
+// PROPOSED customer authentication schema. Not applied to the running demo.
+// Employee shared schema and its credential provider remain undecided.
+Table customer_auth.customer_login {
+  user_id uuid [pk]
+  customer_id varchar(16) [unique, note: 'CUS- plus 12 uppercase hexadecimal characters; allocated at activation']
+  full_name_ciphertext bytea [not null]
+  mobile_ciphertext bytea [not null]
+  mobile_lookup_hmac bytea [not null, unique]
+  email_ciphertext bytea [not null]
+  email_lookup_hmac bytea [not null, unique]
+  encryption_key_id varchar [not null]
+  party_id varchar [note: 'Nullable link to customer_kyc.party.id']
+  customer_type varchar [not null, note: 'INDIVIDUAL initially. BUSINESS representation model pending.']
+  status varchar [not null, note: 'PENDING_MOBILE, ACTIVE, DISABLED']
+  password_hash varchar [note: 'Nullable until the customer sets a password. Argon2id PHC format.']
+  credential_version integer [not null, default: 1]
+  password_failures integer [not null, default: 0]
+  failure_window_started_at timestamptz
+  locked_until timestamptz
+  mobile_verified_at timestamptz
+  created_at timestamptz [not null]
+  updated_at timestamptz [not null]
+}
+Table customer_auth.consent_record {
+  id uuid [pk]
+  user_id uuid [not null]
+  terms_version varchar [not null]
+  privacy_version varchar [not null]
+  client_accepted_at timestamptz [not null]
+  recorded_at timestamptz [not null]
+  client_id varchar [not null]
+}
+Table customer_auth.auth_challenge {
+  id uuid [pk]
+  user_id uuid [note: 'Null for enumeration-resistant dummy challenges']
+  chain_id uuid [not null, note: 'Limits persist across resend']
+  purpose varchar [not null, note: 'SIGNUP, LOGIN or RESET']
+  secret_digest bytea [not null]
+  hmac_key_id varchar
+  credential_version integer
+  failed_attempts integer [not null, default: 0]
+  send_count integer [not null, default: 1]
+  created_at timestamptz [not null]
+  expires_at timestamptz [not null]
+  resend_after timestamptz
+  consumed_at timestamptz
+  replaced_by uuid
+}
+Table customer_auth.authentication_event {
+  id uuid [pk, note: 'Returned as auth_session_ref on success. Correlation only.']
+  user_id uuid
+  challenge_id uuid
+  method varchar [not null, note: 'PASSWORD or MOBILE_OTP']
+  outcome varchar [not null]
+  internal_reason varchar
+  client_id varchar [not null]
+  credential_version integer
+  occurred_at timestamptz [not null]
+}
+Table customer_auth.integration_request {
+  id uuid [pk]
+  client_id varchar [not null]
+  route varchar [not null]
+  idempotency_key uuid [not null]
+  request_hmac bytea [not null]
+  result_json jsonb [note: 'Non-secret response only']
+  http_status integer
+  auth_event_id uuid
+  expires_at timestamptz [not null]
+  created_at timestamptz [not null]
+  indexes { (client_id, route, idempotency_key) [unique] }
+}
+Table customer_auth.rate_bucket {
+  bucket_hmac bytea [pk]
+  window_started_at timestamptz [not null]
+  count integer [not null]
+  blocked_until timestamptz
+  expires_at timestamptz [not null]
+}
+Table customer_auth.captcha_nonce {
+  nonce_hmac bytea [pk]
+  client_id varchar [not null]
+  action varchar [not null]
+  consumed_at timestamptz [not null]
+  expires_at timestamptz [not null]
+}
+Table customer_auth.integration_outbox {
+  event_id uuid [pk]
+  user_id uuid
+  challenge_id uuid
+  kind varchar [not null, note: 'SMS_OTP, EMAIL_RESET or SESSION_REVOCATION']
+  payload_ciphertext bytea [not null]
+  encryption_key_id varchar [not null]
+  delivery_id uuid [not null, unique]
+  attempts integer [not null, default: 0]
+  next_attempt_at timestamptz [not null]
+  expires_at timestamptz
+  delivered_at timestamptz
+  created_at timestamptz [not null]
+}
+Ref: customer_auth.consent_record.user_id > customer_auth.customer_login.user_id
+Ref: customer_auth.auth_challenge.user_id > customer_auth.customer_login.user_id
+Ref: customer_auth.auth_challenge.replaced_by > customer_auth.auth_challenge.id
+Ref: customer_auth.authentication_event.user_id > customer_auth.customer_login.user_id
+Ref: customer_auth.authentication_event.challenge_id > customer_auth.auth_challenge.id
+Ref: customer_auth.integration_request.auth_event_id > customer_auth.authentication_event.id
+Ref: customer_auth.integration_outbox.user_id > customer_auth.customer_login.user_id
+Ref: customer_auth.integration_outbox.challenge_id > customer_auth.auth_challenge.id
