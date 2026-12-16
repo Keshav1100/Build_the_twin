@@ -1,6 +1,5 @@
-// PostgreSQL business tables, Alembic 0003.
-// account_opening.details stores both address objects and the correspondence choice.
-
+// Current Group 1 PostgreSQL schema, migration 0003.
+// Import this file into dbdiagram.io. JSON keys are documented in table notes.
 Enum customer_kyc.stage {
   evidence
   identity
@@ -17,16 +16,16 @@ Table customer_kyc.account_opening {
   user_id varchar [not null]
   case_id varchar
   details jsonb
-  account_reference varchar [unique]
+  account_reference varchar
   created_at timestamptz [not null, default: `now()`]
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    case_id [unique, name: 'ix_customer_kyc_account_opening_case_id']
-    user_id [name: 'ix_customer_kyc_account_opening_user_id']
+    account_reference [unique]
+    case_id [unique]
+    user_id
   }
-
-  Note: '''details (JSONB): address, communication_address and communication_same_as_primary record the two application addresses and whether the first is reused. aadhaar_last4 and pan_last4 are the only saved portions of the submitted identifiers. opening_communication_address: Primary and communication addresses must match in copy mode. Older snapshots may lack both communication keys.; opening_details_and_case: (case_id IS NULL) = (details IS NULL); opening_has_case: account_reference IS NULL OR case_id IS NOT NULL'''
+  Note: '''Application snapshot. details JSONB holds applicant type and product, individual or business fields, primary and communication addresses, communication_same_as_primary, aadhaar_last4 and pan_last4. New intake generates its internal SIM reference. Full Aadhaar and PAN are excluded from this snapshot. Check: communication address and flag must be consistent; old snapshots may omit both.  Check: (case_id IS NULL) = (details IS NULL)  Check: account_reference IS NULL OR case_id IS NOT NULL '''
 }
 
 Table customer_kyc.party {
@@ -39,15 +38,14 @@ Table customer_kyc.party {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    canonical_id [name: 'ix_customer_kyc_party_canonical_id']
-    name [name: 'ix_customer_kyc_party_name']
+    canonical_id
+    name
   }
-
-  Note: '''party_kind_check: kind::text = ANY (ARRAY['Individual'::character varying, 'Organisation'::character varying]::text[])'''
+  Note: '''Confirmed or provisional customer identity. Individual or Organisation. canonical_id can point to a canonical party. Check: kind::text = ANY (ARRAY['Individual'::character varying, 'Organisation'::character varying]::text[]) '''
 }
 
 Table customer_kyc.identity_match_case {
-  application_id varchar [not null, unique]
+  application_id varchar [not null]
   outcome varchar [not null]
   resolved_id varchar
   token varchar [not null]
@@ -56,8 +54,10 @@ Table customer_kyc.identity_match_case {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    resolved_id [name: 'ix_customer_kyc_identity_match_case_resolved_id']
+    application_id [unique]
+    resolved_id
   }
+  Note: '''Search result and optional resolved party. outcome can be No match, Exact, Possible, Weak, Conflicting identifier or Ambiguous.'''
 }
 
 Table customer_kyc.individual_profile {
@@ -68,7 +68,7 @@ Table customer_kyc.individual_profile {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    party_id [unique, name: 'ix_customer_kyc_individual_profile_party_id']
+    party_id [unique]
   }
 }
 
@@ -80,7 +80,7 @@ Table customer_kyc.organisation_profile {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    party_id [unique, name: 'ix_customer_kyc_organisation_profile_party_id']
+    party_id [unique]
   }
 }
 
@@ -94,7 +94,7 @@ Table customer_kyc.party_address {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    party_id [name: 'ix_customer_kyc_party_address_party_id']
+    party_id
   }
 }
 
@@ -108,13 +108,13 @@ Table customer_kyc.party_contact {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    party_id [name: 'ix_customer_kyc_party_contact_party_id']
+    party_id
   }
 }
 
 Table customer_kyc.party_identifier {
   party_id varchar [not null]
-  value varchar [not null, unique]
+  value varchar [not null]
   source varchar [not null]
   verified boolean [not null]
   id varchar [pk, not null]
@@ -122,7 +122,8 @@ Table customer_kyc.party_identifier {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    party_id [name: 'ix_customer_kyc_party_identifier_party_id']
+    value [unique]
+    party_id
   }
 }
 
@@ -135,11 +136,11 @@ Table customer_kyc.party_relationship {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    organisation_id [name: 'ix_customer_kyc_party_relationship_organisation_id']
-    person_id [name: 'ix_customer_kyc_party_relationship_person_id']
+    (person_id, organisation_id, role) [unique]
+    organisation_id
+    person_id
   }
-
-  Note: '''party_relationship_check: person_id::text <> organisation_id::text'''
+  Note: '''Person-to-organisation role. Director, Beneficial owner, UBO or Signatory. Check: person_id::text <> organisation_id::text '''
 }
 
 Table customer_kyc.identity_match_candidate {
@@ -151,13 +152,14 @@ Table customer_kyc.identity_match_candidate {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    match_id [name: 'ix_customer_kyc_identity_match_candidate_match_id']
-    party_id [name: 'ix_customer_kyc_identity_match_candidate_party_id']
+    (match_id, party_id) [unique]
+    match_id
+    party_id
   }
 }
 
 Table customer_kyc.kyc_case {
-  application_id varchar [not null, unique]
+  application_id varchar [not null]
   user_id varchar [not null]
   party_id varchar
   match_id varchar [not null]
@@ -172,12 +174,14 @@ Table customer_kyc.kyc_case {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    branch [name: 'ix_customer_kyc_kyc_case_branch']
-    match_id [unique, name: 'ix_customer_kyc_kyc_case_match_id']
-    party_id [name: 'ix_customer_kyc_kyc_case_party_id']
-    stage [name: 'ix_customer_kyc_kyc_case_stage']
-    user_id [name: 'ix_customer_kyc_kyc_case_user_id']
+    application_id [unique]
+    branch
+    match_id [unique]
+    party_id
+    stage
+    user_id
   }
+  Note: '''Current workflow state, customer and maker assignment. Application IDs, case IDs and party IDs remain distinct.'''
 }
 
 Table customer_kyc.party_link_merge_history {
@@ -191,9 +195,9 @@ Table customer_kyc.party_link_merge_history {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    match_id [name: 'ix_customer_kyc_party_link_merge_history_match_id']
-    party_id [name: 'ix_customer_kyc_party_link_merge_history_party_id']
-    previous_id [name: 'ix_customer_kyc_party_link_merge_history_previous_id']
+    match_id
+    party_id
+    previous_id
   }
 }
 
@@ -208,10 +212,9 @@ Table customer_kyc.kyc_decision {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    case_id [name: 'ix_customer_kyc_kyc_decision_case_id']
+    case_id
   }
-
-  Note: '''kyc_decision_check: actor::text <> maker::text; kyc_decision_outcome_check: outcome::text = ANY (ARRAY['Approved'::character varying, 'Rejected'::character varying]::text[])'''
+  Note: ''' Check: actor::text <> maker::text  Check: outcome::text = ANY (ARRAY['Approved'::character varying, 'Rejected'::character varying]::text[]) '''
 }
 
 Table customer_kyc.kyc_document {
@@ -225,7 +228,7 @@ Table customer_kyc.kyc_document {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    case_id [name: 'ix_customer_kyc_kyc_document_case_id']
+    case_id
   }
 }
 
@@ -240,7 +243,7 @@ Table customer_kyc.kyc_review_task {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    case_id [name: 'ix_customer_kyc_kyc_review_task_case_id']
+    case_id
   }
 }
 
@@ -254,7 +257,7 @@ Table customer_kyc.risk_assessment {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    case_id [name: 'ix_customer_kyc_risk_assessment_case_id']
+    case_id
   }
 }
 
@@ -269,7 +272,7 @@ Table customer_kyc.screening_result {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    case_id [name: 'ix_customer_kyc_screening_result_case_id']
+    case_id
   }
 }
 
@@ -284,7 +287,7 @@ Table customer_kyc.verification_check {
   updated_at timestamptz [not null, default: `now()`]
 
   indexes {
-    case_id [name: 'ix_customer_kyc_verification_check_case_id']
+    case_id
   }
 }
 

@@ -1,0 +1,4 @@
+For dbdiagram.io: create a diagram and paste the contents of Group 1 database schema.dbml into its DBML editor.
+For diagrams.net/draw.io: File > Open from > Device, then choose Group 1 database schema.drawio. It contains four editable pages. Save back as .drawio.
+Application address and masked identifier fields are JSON keys under account_opening.details, not separate physical PostgreSQL columns.
+Composite unique constraints, foreign keys and enum values follow the current migration 0003 schema.
